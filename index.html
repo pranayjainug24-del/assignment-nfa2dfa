@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NFA to DFA | Glassmorphic Visualizer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/viz.js/2.1.2/viz.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/viz.js/2.1.2/full.render.js"></script>
+    <style>
+        :root {
+            --primary: #60a5fa;
+            --accent: #10b981;
+            --danger: #f87171;
+            --glass: rgba(255, 255, 255, 0.07);
+            --border: rgba(255, 255, 255, 0.15);
+            --text: #f1f5f9;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: #0f172a;
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            overflow-x: hidden;
+            /* Liquid Background Animation */
+            background: linear-gradient(45deg, #0f172a, #1e1b4b, #0f172a);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Glass Container */
+        .glass-card {
+            background: var(--glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .container {
+            max-width: 1300px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 25px;
+        }
+
+        h1, h2 { 
+            margin-top: 0; 
+            font-weight: 700; 
+            letter-spacing: -0.025em;
+            color: var(--primary);
+        }
+
+        label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px; opacity: 0.8; }
+
+        input {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px;
+            color: white;
+            margin-bottom: 15px;
+            box-sizing: border-box;
+            transition: border 0.3s;
+        }
+
+        input:focus { outline: none; border-color: var(--primary); }
+
+        .btn-row { display: flex; gap: 10px; margin-top: 15px; }
+
+        button {
+            cursor: pointer;
+            border: none;
+            border-radius: 8px;
+            padding: 12px;
+            font-weight: 600;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+        }
+
+        .btn-add { background: var(--accent); color: #064e3b; width: 100%; }
+        .btn-run { background: var(--primary); color: #1e3a8a; }
+        .btn-reset { background: rgba(255,255,255,0.1); color: white; }
+        button:hover { transform: translateY(-2px); filter: brightness(1.1); box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+
+        /* Transition List */
+        #transitionList {
+            margin: 15px 0;
+            max-height: 180px;
+            overflow-y: auto;
+            border-radius: 8px;
+            background: rgba(0,0,0,0.2);
+            padding: 5px;
+        }
+        .transition-item {
+            padding: 8px 12px;
+            font-family: monospace;
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        /* Visualization Areas */
+        .viz-stack { display: flex; flex-direction: column; gap: 25px; }
+        
+        .graph-window {
+            position: relative;
+            min-height: 350px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: auto;
+        }
+
+        .tag {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: var(--primary);
+            color: #000;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 800;
+            z-index: 10;
+        }
+
+        /* Table Design */
+        .table-container { overflow-x: auto; margin-top: 15px; }
+        table { width: 100%; border-collapse: collapse; background: rgba(0,0,0,0.1); }
+        th, td { 
+            padding: 12px; 
+            text-align: left; 
+            border: 1px solid var(--border);
+            font-size: 0.9rem;
+        }
+        th { background: rgba(255,255,255,0.05); color: var(--primary); }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+        /* Ensure SVGs are visible and responsive */
+        svg { max-width: 100%; height: auto; filter: drop-shadow(0 0 5px rgba(255,255,255,0.1)); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Sidebar -->
+    <div class="glass-card">
+        <h1>NFA Visualizer</h1>
+        <div class="input-group">
+            <label>Start State</label>
+            <input type="text" id="startState" value="q0">
+        </div>
+        <div class="input-group">
+            <label>Final States (comma separated)</label>
+            <input type="text" id="finalStates" value="q2">
+        </div>
+        
+        <div style="padding: 15px; background: rgba(255,255,255,0.03); border-radius: 12px; border: 1px solid var(--border);">
+            <label>Add New Transition</label>
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
+                <input type="text" id="fromState" placeholder="From">
+                <input type="text" id="symbol" placeholder="Sym (e)">
+                <input type="text" id="toState" placeholder="To">
+            </div>
+            <button class="btn-add" onclick="addTransition()">Add Transition</button>
+        </div>
+
+        <div id="transitionList"></div>
+        
+        <div class="btn-row">
+            <button class="btn-run" style="flex:2" onclick="startConversion()">Construct DFA</button>
+            <button class="btn-reset" style="flex:1" onclick="location.reload()">Reset</button>
+        </div>
+    </div>
+
+    <!-- Main Graphs -->
+    <div class="viz-stack">
+        <div class="glass-card graph-window">
+            <span class="tag">NFA INPUT</span>
+            <div id="nfaSvg"></div>
+        </div>
+
+        <div class="glass-card">
+            <h2>Transition Table</h2>
+            <div class="table-container" id="dfaTableContainer">
+                <p style="opacity: 0.5; font-style: italic;">Wait for construction...</p>
+            </div>
+        </div>
+
+        <div class="glass-card graph-window">
+            <span class="tag" style="background: var(--accent);">DFA OUTPUT</span>
+            <div id="dfaSvg"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let nfa = {
+        transitions: [],
+        start: 'q0',
+        finals: new Set(),
+        alphabet: new Set()
+    };
+
+    const viz = new Viz();
+
+    function addTransition() {
+        const from = document.getElementById('fromState').value.trim();
+        const symInput = document.getElementById('symbol').value.trim();
+        const sym = (symInput === '' || symInput === 'e') ? 'ε' : symInput;
+        const to = document.getElementById('toState').value.trim();
+
+        if (from && to) {
+            nfa.transitions.push({ from, sym, to });
+            if (sym !== 'ε') nfa.alphabet.add(sym);
+            updateTransitionList();
+            renderNFA();
+            document.getElementById('fromState').value = '';
+            document.getElementById('symbol').value = '';
+            document.getElementById('toState').value = '';
+        }
+    }
+
+    function updateTransitionList() {
+        const list = document.getElementById('transitionList');
+        list.innerHTML = nfa.transitions.map((t, i) => `
+            <div class="transition-item">
+                <span>${t.from} &rarr; (${t.sym}) &rarr; ${t.to}</span>
+                <span style="color:var(--danger); cursor:pointer;" onclick="removeTransition(${i})">✕</span>
+            </div>
+        `).join('');
+    }
+
+    function removeTransition(idx) {
+        nfa.transitions.splice(idx, 1);
+        nfa.alphabet = new Set(nfa.transitions.filter(t => t.sym !== 'ε').map(t => t.sym));
+        updateTransitionList();
+        renderNFA();
+    }
+
+    function getEpsilonClosure(states) {
+        let closure = new Set(states);
+        let stack = [...states];
+        while (stack.length > 0) {
+            let s = stack.pop();
+            nfa.transitions
+                .filter(t => t.from === s && t.sym === 'ε')
+                .forEach(t => {
+                    if (!closure.has(t.to)) {
+                        closure.add(t.to);
+                        stack.push(t.to);
+                    }
+                });
+        }
+        return closure;
+    }
+
+    function getMove(states, symbol) {
+        let result = new Set();
+        states.forEach(s => {
+            nfa.transitions
+                .filter(t => t.from === s && t.sym === symbol)
+                .forEach(t => result.add(t.to));
+        });
+        return result;
+    }
+
+    function setToString(set) {
+        let arr = Array.from(set).sort();
+        return arr.length === 0 ? "∅" : "{" + arr.join(",") + "}";
+    }
+
+    function startConversion() {
+        nfa.start = document.getElementById('startState').value.trim();
+        nfa.finals = new Set(document.getElementById('finalStates').value.split(',').map(s => s.trim()));
+        
+        if (!nfa.start) return;
+
+        const dfaTransitions = [];
+        const dfaStates = [];
+        const alphabet = Array.from(nfa.alphabet).sort();
+        
+        let startClosure = getEpsilonClosure([nfa.start]);
+        let startName = setToString(startClosure);
+        dfaStates.push({ name: startName, set: startClosure, processed: false });
+
+        let html = `<table><tr><th>State Subset</th>${alphabet.map(a => `<th>${a}</th>`).join('')}</tr>`;
+
+        while (dfaStates.some(s => !s.processed)) {
+            let current = dfaStates.find(s => !s.processed);
+            current.processed = true;
+            html += `<tr><td><b>${current.name}</b></td>`;
+
+            alphabet.forEach(sym => {
+                let move = getMove(current.set, sym);
+                let closure = getEpsilonClosure(move);
+                let targetName = setToString(closure);
+
+                if (!dfaStates.find(s => s.name === targetName)) {
+                    dfaStates.push({ name: targetName, set: closure, processed: false });
+                }
+                dfaTransitions.push({ from: current.name, sym: sym, to: targetName });
+                html += `<td>${targetName}</td>`;
+            });
+            html += `</tr>`;
+        }
+        html += `</table>`;
+        document.getElementById('dfaTableContainer').innerHTML = html;
+        renderDFA(dfaTransitions, dfaStates);
+    }
+
+    function generateDot(nodes, edges, type, finalStatesInput = new Set()) {
+        // Dark theme attributes for Graphviz
+        let dot = `digraph G {
+            rankdir=LR;
+            bgcolor="transparent";
+            node [fontname="Inter, Arial", color="#ffffff", fontcolor="#ffffff", penwidth=2];
+            edge [fontname="Inter, Arial", color="#60a5fa", fontcolor="#60a5fa", fontsize=10, arrowsize=0.8];
+            
+            start [shape=none, label="", width=0];
+            start -> "${nfa.start}" [color="#10b981"];
+        `;
+
+        nodes.forEach(n => {
+            let isFinal = false;
+            if (type === "NFA") {
+                if (nfa.finals.has(n)) isFinal = true;
+            } else {
+                let subset = n.replace(/[{}]/g, '').split(',');
+                isFinal = subset.some(s => nfa.finals.has(s));
+            }
+            
+            if (isFinal) {
+                dot += `"${n}" [shape=doublecircle, color="#10b981", fontcolor="#10b981"];\n`;
+            } else {
+                dot += `"${n}" [shape=circle];\n`;
+            }
+        });
+
+        edges.forEach(e => {
+            dot += `"${e.from}" -> "${e.to}" [label=" ${e.sym} "];\n`;
+        });
+        dot += `}`;
+        return dot;
+    }
+
+    function renderNFA() {
+        let states = new Set();
+        nfa.transitions.forEach(t => { states.add(t.from); states.add(t.to); });
+        if (nfa.start) states.add(nfa.start);
+        
+        let dot = generateDot(Array.from(states), nfa.transitions, "NFA");
+        viz.renderSVGElement(dot).then(el => {
+            const container = document.getElementById('nfaSvg');
+            container.innerHTML = '';
+            container.appendChild(el);
+        });
+    }
+
+    function renderDFA(transitions, states) {
+        let dot = generateDot(states.map(s => s.name), transitions, "DFA");
+        viz.renderSVGElement(dot).then(el => {
+            const container = document.getElementById('dfaSvg');
+            container.innerHTML = '';
+            container.appendChild(el);
+        });
+    }
+
+    // Initial dummy view
+    renderNFA();
+</script>
+
+</body>
+</html>
